@@ -1,0 +1,155 @@
+MenuMuse AI — Project Plan (Analysis + WBS)
+
+Last updated: <today>
+
+==================================================
+1) Findings (Current Status)
+==================================================
+- Core pipeline exists and runs:
+  - src/style_analyzer.py: CLIP keywords + style prompt
+  - src/description_generator.py: OpenAI 2.x client aligned; chat.completions working
+  - src/image_generator.py: SDXL via Replicate; batch generation
+  - src/consistency_checker.py: CLIP similarity scoring + PASS/FAIL by threshold
+  - app.py: Orchestrates end-to-end pipeline (Flask)
+  - test_pipeline.py: Test driver for 5-step flow
+- Environment:
+  - PyTorch (CPU) installed; OpenAI SDK 2.8.x; transformers; dotenv
+- Current runtime blocker for full demo: missing reference images at
+  - data/reference_images/ref_0.jpg
+  - data/reference_images/ref_1.jpg
+- Documentation:
+  - README present (needs polish)
+  - Overleaf LaTeX draft at docs/menumuse_report.tex (figures pending)
+
+==================================================
+2) Gaps vs Proposal Commitments
+==================================================
+- Phase 7 features pending:
+  - Caching of generated images
+  - Selective regeneration endpoint
+  - ZIP export (images + descriptions + scores)
+  - Logo overlay via PIL
+  - Real-time progress (SocketIO + UI)
+- UI enhancements pending:
+  - Regenerate button per dish, Export button, Progress bar
+- Evaluation artifacts pending:
+  - Timing + mean CLIP score script; optional aesthetic score metric
+- Docs/collateral pending:
+  - Final README polish, report figures, slides, demo video plan
+- Parameter sweeps by food category (document best SDXL settings)
+
+==================================================
+3) Work Breakdown Structure (Milestones)
+==================================================
+Milestone 0 — Baseline Run & Wiring
+- Tasks
+  - Add 2–3 reference images: data/reference_images/ref_0.jpg, ref_1.jpg
+  - Verify .env keys (OPENAI_API_KEY, REPLICATE_API_TOKEN)
+  - Run: python test_pipeline.py
+- Acceptance
+  - Pipeline completes all stages
+  - Images saved to data/generated_images/... 
+  - CLIP scores printed per dish
+
+Milestone 1 — Caching (Avoid Re-generations)
+- Tasks
+  - Create src/utils/cache.py: build_cache_key(), load/save helpers
+  - Integrate cache in ImageGenerator.generate_batch_images before Replicate call
+  - Add force-regenerate toggle in request/UI
+- Acceptance
+  - Cache hits skip SDXL calls reliably
+  - Force flag bypasses cache
+
+Milestone 2 — Selective Regeneration
+- Tasks
+  - Add POST /regenerate in app.py
+    - Inputs: dish, style_prompt, optional description
+    - Logic: reuse or regenerate description, call generator, update cache
+- Acceptance
+  - Regenerating a single dish does not recompute entire batch
+  - Returns updated image_url and metadata
+
+Milestone 3 — ZIP Export
+- Tasks
+  - Add GET /export: stream ZIP (all images + descriptions.json + consistency.json)
+- Acceptance
+  - Downloaded ZIP contains assets for current session/run
+
+Milestone 4 — Logo Overlay (Branding)
+- Tasks
+  - Create src/utils/branding.py:add_logo(base_image_path, logo_path, ...)
+  - Optional logo upload in UI; apply post-generation
+- Acceptance
+  - Logo composited bottom-right with scale/opacity controls
+
+Milestone 5 — Real-Time Progress (SocketIO)
+- Tasks
+  - Integrate Flask-SocketIO in app.py; emit per-stage/per-dish events
+  - Update templates/index.html to display progress bar and status
+- Acceptance
+  - Live progress through style → descriptions → images → consistency
+
+Milestone 6 — Evaluation & Instrumentation
+- Tasks
+  - scripts/evaluate_run.py: measure total/per-dish time, mean CLIP score
+  - (Optional) integrate LAION aesthetic score
+- Acceptance
+  - JSON/CSV report per run; summary printed to console
+
+Milestone 7 — Documentation & Collateral
+- Tasks
+  - Finalize README (setup, usage, troubleshooting)
+  - Complete docs/menumuse_report.tex with figures (pipeline, UI, samples)
+  - Prepare slides and demo video script
+- Acceptance
+  - README comprehensive; LaTeX compiles with figures
+  - Slides and video plan ready
+
+==================================================
+4) File-Level Implementation Pointers
+==================================================
+- Caching: src/utils/cache.py; integrate in src/image_generator.py (generate_batch_images)
+- Regenerate: app.py — new route /regenerate
+- ZIP export: app.py — new route /export
+- Logo overlay: src/utils/branding.py; call after image save in ImageGenerator.generate_image
+- Progress: app.py — SocketIO server; templates/index.html — JS client & progress UI
+- Evaluation: scripts/evaluate_run.py (timing, CLIP mean, optional aesthetics)
+
+==================================================
+5) Timeline (2–3 Weeks)
+==================================================
+- Week 1: Milestone 0 (baseline), Milestone 1 (caching), Milestone 2 (regenerate)
+- Week 2: Milestone 3 (ZIP), Milestone 4 (logo), Milestone 5 (progress)
+- Week 3: Milestone 6 (evaluation), Milestone 7 (docs/slides/video plan)
+
+==================================================
+6) Immediate Next Actions
+==================================================
+- Place reference images:
+  - data/reference_images/ref_0.jpg
+  - data/reference_images/ref_1.jpg
+- Ensure .env contains:
+  - OPENAI_API_KEY=...
+  - REPLICATE_API_TOKEN=...
+- Run baseline: python test_pipeline.py
+- Start Milestone 1 (Caching)
+
+==================================================
+7) Current TODO Summary
+==================================================
+- Baseline run (images + pipeline): IN PROGRESS
+- Verify .env keys: PENDING
+- Caching utility + integration: PENDING
+- Regenerate endpoint: PENDING
+- ZIP export route: PENDING
+- Logo overlay utility: PENDING
+- Progress via WebSockets + UI: PENDING
+- UI enhancements (upload, dish input, regenerate, export, progress): PENDING
+- Evaluation script (time + CLIP mean): PENDING
+- Optional aesthetic metric: PENDING
+- README update: PENDING
+- Overleaf report (figures + results): PENDING
+- Slides & demo video plan: PENDING
+- Parameter sweeps per category: PENDING
+
+End of Plan

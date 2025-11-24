@@ -1,0 +1,32 @@
+# Ignore Python virtual environment
+venv/
+
+# Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs
+*.log
+
+# Generated data
+data/generated_images/
+data/food-101/
+data/text/
+data/Kaggle/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment / secrets
+.env
+
+# Caches / models
+.cache/
+huggingface/
+.huggingface/
+models/
+

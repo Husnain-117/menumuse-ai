@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MenuMuse AI - Food Image Generator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1 class="logo">🍽️ MenuMuse AI</h1>
+            <p class="tagline">Generate stunning food photography with AI</p>
+        </div>
+
+        <!-- Main Content -->
+        <div class="content">
+            <!-- Input Section -->
+            <div class="input-section">
+                <div class="card">
+                    <h2>What would you like to create?</h2>
+                    <p class="hint">Describe the food image you want to generate</p>
+                    
+                    <textarea 
+                        id="promptInput" 
+                        placeholder="Example: A juicy cheeseburger with melted cheddar, fresh lettuce and tomatoes on a wooden board with french fries"
+                        rows="4"
+                    ></textarea>
+                    
+                    <button id="generateBtn" class="generate-btn" onclick="generateImage()">
+                        <span class="btn-text">✨ Generate Image</span>
+                        <span class="btn-loader" style="display: none;">
+                            <span class="spinner"></span> Generating...
+                        </span>
+                    </button>
+                    
+                    <!-- Quick Examples -->
+                    <div class="examples">
+                        <p class="examples-title">Try these examples:</p>
+                        <div class="example-tags">
+                            <span class="tag" onclick="setPrompt('Margherita pizza with fresh basil and mozzarella on a rustic wooden table')">🍕 Pizza</span>
+                            <span class="tag" onclick="setPrompt('Fresh Caesar salad with crispy croutons and parmesan cheese in a white bowl')">🥗 Salad</span>
+                            <span class="tag" onclick="setPrompt('Chocolate lava cake with vanilla ice cream and berry garnish on an elegant plate')">🍰 Dessert</span>
+                            <span class="tag" onclick="setPrompt('Grilled salmon fillet with roasted vegetables and lemon wedges')">🐟 Seafood</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Result Section -->
+            <div class="result-section" id="resultSection" style="display: none;">
+                <div class="card result-card">
+                    <div class="result-header">
+                        <h3>Your Generated Image</h3>
+                        <button class="download-btn" onclick="downloadImage()">⬇️ Download</button>
+                    </div>
+                    <div class="image-container">
+                        <img id="generatedImage" src="" alt="Generated food image">
+                    </div>
+                    <p class="image-prompt" id="imagePrompt"></p>
+                    <button class="new-btn" onclick="resetForm()">Create Another Image</button>
+                </div>
+            </div>
+
+            <!-- Error Section -->
+            <div class="error-section" id="errorSection" style="display: none;">
+                <div class="card error-card">
+                    <h3>⚠️ Something went wrong</h3>
+                    <p id="errorMessage"></p>
+                    <button class="new-btn" onclick="resetForm()">Try Again</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <p>Powered by Stable Diffusion XL • Built with ❤️ for restaurants</p>
+        </div>
+    </div>
+
+    <script>
+        async function generateImage() {
+            const prompt = document.getElementById('promptInput').value.trim();
+            
+            if (!prompt) {
+                alert('Please enter a description of what you want to generate');
+                return;
+            }
+            
+            // Show loading state
+            const btn = document.getElementById('generateBtn');
+            btn.disabled = true;
+            btn.querySelector('.btn-text').style.display = 'none';
+            btn.querySelector('.btn-loader').style.display = 'inline-flex';
+            
+            // Hide previous results
+            document.getElementById('resultSection').style.display = 'none';
+            document.getElementById('errorSection').style.display = 'none';
+            
+            try {
+                const response = await fetch('/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ prompt: prompt })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Show result
+                    document.getElementById('generatedImage').src = data.image_url;
+                    document.getElementById('imagePrompt').textContent = `"${data.prompt}"`;
+                    document.getElementById('resultSection').style.display = 'block';
+                    
+                    // Scroll to result
+                    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+                } else {
+                    // Show error
+                    document.getElementById('errorMessage').textContent = data.error;
+                    document.getElementById('errorSection').style.display = 'block';
+                }
+            } catch (error) {
+                document.getElementById('errorMessage').textContent = error.message;
+                document.getElementById('errorSection').style.display = 'block';
+            } finally {
+                // Reset button
+                btn.disabled = false;
+                btn.querySelector('.btn-text').style.display = 'inline';
+                btn.querySelector('.btn-loader').style.display = 'none';
+            }
+        }
+        
+        function setPrompt(text) {
+            document.getElementById('promptInput').value = text;
+            document.getElementById('promptInput').focus();
+        }
+        
+        function resetForm() {
+            document.getElementById('promptInput').value = '';
+            document.getElementById('resultSection').style.display = 'none';
+            document.getElementById('errorSection').style.display = 'none';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        
+        function downloadImage() {
+            const img = document.getElementById('generatedImage');
+            const link = document.createElement('a');
+            link.href = img.src;
+            link.download = 'menumuse-generated-image.png';
+            link.click();
+        }
+        
+        // Allow Enter key to generate (Shift+Enter for new line)
+        document.addEventListener('DOMContentLoaded', () => {
+            const input = document.getElementById('promptInput');
+            input.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    generateImage();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

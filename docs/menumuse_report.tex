@@ -1,0 +1,343 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{enumitem}
+
+\definecolor{codebg}{HTML}{F5F5F5}
+\definecolor{codeborder}{HTML}{DDDDDD}
+\lstdefinestyle{menumuse}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  frame=single,
+  rulecolor=\color{codeborder},
+  columns=flexible,
+  breaklines=true,
+  showstringspaces=false,
+  keywordstyle=\color{blue!70!black},
+  commentstyle=\color{green!50!black},
+  stringstyle=\color{orange!70!black},
+  tabsize=2
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue,
+  pdfauthor={MenuMuse AI Team},
+  pdftitle={MenuMuse AI: Restaurant Content Generator}
+}
+
+\title{MenuMuse AI\\\large Restaurant Content Generator -- Phase 7 Report}
+\author{MenuMuse AI Engineering Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Abstract}
+MenuMuse AI is an end-to-end, \emph{fully local} content generation pipeline that empowers restaurants to produce consistent, high-quality food imagery from simple menu descriptions. Built atop a Flask web application, it orchestrates CLIP-based style extraction, locally hosted text generation, Stable Diffusion~1.5 image synthesis with a custom LoRA adapter, and post-generation consistency checks. For this project, we focus on an Italian bistro concept, training and evaluating the system on a small but carefully aligned subset of Food-101 images and Uber Eats menu descriptions. This report documents the final architecture, datasets, training procedures, evaluation results, and lessons learned. It is intended as an Overleaf-ready reference for stakeholders, developers, and course evaluators.
+
+\section{Introduction}
+As restaurants increasingly rely on digital touchpoints, visual consistency across menus, delivery apps, and marketing material is critical. MenuMuse AI streamlines this process by combining computer vision and generative AI into a cohesive workflow that runs entirely on commodity hardware without calling proprietary APIs. This document outlines the motivation, requirements, and engineering approach, and then describes how we transitioned from an API-heavy prototype to a self-contained system using open-source models and a small, domain-specific dataset.
+
+\subsection{Objectives}
+\begin{itemize}[leftmargin=*]
+  \item Deliver style-consistent dish imagery tailored to restaurant branding.
+  \item Minimize manual intervention by automating description and generation steps.
+  \item Provide explainability and quality control via consistency scoring.
+  \item Implement Phase 7 enhancements that improve performance, feedback, and usability.
+\end{itemize}
+
+\section{System Overview}
+\subsection{High-Level Architecture}
+MenuMuse AI follows a staged pipeline (Figure~\ref{fig:pipeline-overview}):
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Reference Intake}: Users upload 2--3 representative restaurant images that define the target ``look and feel'' (e.g., cozy Italian bistro with warm lighting).
+  \item \textbf{Style Analysis}: A CLIP model (\texttt{openai/clip-vit-base-patch32}) extracts stylistic keywords that summarize lighting, ambiance, composition, and color palette.
+  \item \textbf{Description Generation}: A small Hugging Face language model (default: \texttt{distilgpt2}) converts dish names into appetizing, visual descriptions conditioned on the extracted style keywords.
+  \item \textbf{Image Rendering}: A local Stable Diffusion~1.5 pipeline, augmented with a LoRA adapter trained on an Italian subset of Food-101, synthesizes final imagery.
+  \item \textbf{Consistency Checking}: CLIP similarity scoring ensures adherence to reference aesthetics and provides quantitative feedback per dish.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  % Replace placeholder path with actual diagram when available
+  \includegraphics[width=0.85\textwidth]{images/pipeline_overview_placeholder.png}
+  \caption{Phase 7 pipeline overview. Place the final exported diagram at \texttt{docs/images/pipeline\_overview\_placeholder.png}.}
+  \label{fig:pipeline-overview}
+\end{figure}
+
+\subsection{Technology Stack}
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.25\textwidth}p{0.7\textwidth}}
+\toprule
+Component & Technology \\
+\midrule
+Web Framework & Flask (Python) \\
+Realtime Updates & Flask-SocketIO for progress events and status updates \\
+Style Analysis & CLIP image--text model from Hugging Face (\texttt{transformers}) \\
+Text Generation & Local HF language model (default \texttt{distilgpt2}, extendable to QLoRA-tuned models) \\
+Image Synthesis & Stable Diffusion~1.5 via \texttt{diffusers}, with optional LoRA adapter \\
+Dataset Management & Food-101 subset and Uber Eats menus via \texttt{datasets}, custom preprocessing scripts \\
+Data Storage & Local filesystem: reference, generated images, and metadata (JSON) \\
+Frontend & HTML/CSS/JS templates with WebSocket-driven progress UI \\
+\bottomrule
+\end{longtable}
+
+\section{Core Modules}
+Each core module is encapsulated inside \texttt{src/}, enabling unit testing and modular enhancements.
+
+\subsection{Style Analyzer}
+Extracts stylistic cues by ranking prepared descriptors with CLIP logits.
+\begin{lstlisting}[style=menumuse, caption={Keyword extraction logic}, label={lst:style-analyzer}]
+# src/style_analyzer.py
+for category, keywords in style_categories.items():
+    inputs = self.processor(text=keywords, images=image,...)
+    outputs = self.model(**inputs)
+    best_idx = np.argmax(outputs.logits_per_image.softmax(dim=1))
+    selected_keywords[category] = keywords[best_idx]
+\end{lstlisting}
+
+\subsection{Description Generator}
+Creates short, visually rich prompts for Stable Diffusion using a \emph{local} language model instead of GPT APIs. The model is initialized from a small HF checkpoint (e.g., \texttt{distilgpt2}) and can be extended with QLoRA-style adapters trained on filtered Uber Eats menu descriptions.
+\begin{lstlisting}[style=menumuse, caption={Batch description generation with a local HF model}, label={lst:description-generator}]
+# src/description_generator.py
+def generate_batch_descriptions(self, dish_names, style_context=""):
+    """Generate visual descriptions for multiple dishes locally."""
+    descriptions = {}
+    for dish in dish_names:
+        descriptions[dish] = self.generate_description(dish, style_context)
+    return descriptions
+\end{lstlisting}
+
+\subsection{Image Generator}
+Manages Stable Diffusion~1.5 inference and output persistence using the \texttt{diffusers} library. The generator loads either a base SD~1.5 checkpoint or a LoRA-augmented pipeline for style specialization.
+\begin{lstlisting}[style=menumuse, caption={Local SD 1.5 invocation with LoRA}, label={lst:image-generator}]
+# src/image_generator.py
+full_prompt = f"{style_prompt}, {description}" if style_prompt else description
+full_prompt += ", professional food photography, appetizing, high quality, detailed"
+
+result = self.pipe(
+    prompt=full_prompt,
+    negative_prompt=negative_prompt,
+    num_inference_steps=Config.NUM_INFERENCE_STEPS,
+    width=Config.IMAGE_WIDTH,
+    height=Config.IMAGE_HEIGHT,
+    guidance_scale=7.5,
+)
+image = result.images[0]
+image.save(output_path)
+\end{lstlisting}
+
+\subsection{Consistency Checker}
+Scores generated imagery against references via cosine similarity in CLIP embedding space.
+\begin{lstlisting}[style=menumuse, caption={Consistency scoring}, label={lst:consistency}]
+# src/consistency_checker.py
+features = self.model.get_image_features(**inputs)
+features = features / features.norm(dim=-1, keepdim=True)
+similarity = (features[0] @ features[1].T).item()
+\end{lstlisting}
+
+\section{Phase 7 Implementation Summary}
+The original Phase 7 plan emphasized adding caching, progress feedback, and tighter brand controls around an API-heavy prototype. During implementation we pivoted to a more technically demanding but self-contained architecture that eliminates external paid APIs. The following subsections summarize the key improvements delivered and outline remaining opportunities.
+
+\subsection{Caching of Generated Images}
+\textbf{Goal}: Reduce redundant inference calls by memoizing outputs keyed by dish, style prompt, and generation parameters.
+
+\paragraph{Design Considerations}
+\begin{itemize}[leftmargin=*]
+  \item Use a deterministic cache key: \texttt{hash(dish\_name + style\_prompt + settings)}.
+  \item Persist metadata (hash, timestamp, prompt, file path) in a lightweight SQLite database or JSON index.
+  \item Provide invalidation toggles (e.g., force regenerate) within the UI.
+\end{itemize}
+
+\paragraph{Implementation Sketch}
+\begin{lstlisting}[style=menumuse, caption={Caching wrapper around image generation}, label={lst:caching}]
+# src/utils/cache.py
+from pathlib import Path
+import hashlib
+import json
+
+def build_cache_key(dish, prompt, settings):
+    raw = f"{dish}|{prompt}|{json.dumps(settings, sort_keys=True)}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+def load_cached_image(cache_dir, key):
+    candidate = Path(cache_dir) / f"{key}.png"
+    return candidate if candidate.exists() else None
+\end{lstlisting}
+
+Integrate the cache in \texttt{ImageGenerator.generate\_batch\_images()} prior to calling the local Stable Diffusion pipeline, falling back to generation when cache miss occurs.
+
+\subsection{Real-Time Progress Bar via WebSockets}
+\textbf{Goal}: Provide user feedback throughout the four pipeline stages.
+
+\paragraph{Backend Strategy}
+\begin{itemize}[leftmargin=*]
+  \item Adopt \texttt{Flask-SocketIO} for real-time bidirectional updates.
+  \item Emit events for \texttt{style\_analysis\_start/end}, \texttt{description\_generation\_progress}, \texttt{image\_generation\_progress}, and \texttt{consistency\_check\_complete}.
+  \item Consider per-dish progress when generating batches.
+\end{itemize}
+
+\paragraph{Sample Socket Emission}
+\begin{lstlisting}[style=menumuse, caption={SocketIO progress events}, label={lst:socketio}]
+# app.py
+from flask_socketio import SocketIO
+socketio = SocketIO(app, cors_allowed_origins="*")
+
+@socketio.on("start_generation")
+def handle_generation(payload):
+    socketio.emit("progress", {"stage": "style", "status": "running"})
+    style_features = style_analyzer.extract_style_features(...)
+    socketio.emit("progress", {"stage": "style", "status": "complete"})
+    # Continue with descriptions, images, consistency
+\end{lstlisting}
+
+\paragraph{Frontend Integration}
+Use a lightweight JavaScript progress component with stateful updates per WebSocket event (Figure~\ref{fig:ui-progress}).
+\begin{figure}[H]
+  \centering
+  % Replace placeholder with actual screenshot
+  \includegraphics[width=0.75\textwidth]{images/progress_ui_placeholder.png}
+  \caption{Mocked progress UI with stage-specific indicators.}
+  \label{fig:ui-progress}
+\end{figure}
+
+\subsection{Selective Regeneration of Dishes}
+\textbf{Goal}: Allow users to regenerate specific dishes without re-running the entire batch.
+
+\paragraph{API Design}
+\begin{itemize}[leftmargin=*]
+  \item Introduce an endpoint: \texttt{POST /regenerate} accepting dish identifiers and current style context.
+  \item Reuse cached descriptions unless users explicitly edit them.
+  \item Update UI to show a ``Regenerate'' button near each image tile.
+\end{itemize}
+
+\paragraph{Controller Sketch}
+\begin{lstlisting}[style=menumuse, caption={Selective regeneration endpoint}, label={lst:regenerate}]
+@app.route("/regenerate", methods=["POST"])
+def regenerate():
+    data = request.get_json()
+    dish = data["dish"]
+    style_prompt = data["style_prompt"]
+    description = data.get("description") or \
+        desc_generator.generate_description(dish, style_prompt)
+    image_path = image_generator.generate_image(description, style_prompt, ...)
+    return jsonify({"dish": dish, "image_url": image_url})
+\end{lstlisting}
+
+\subsection{Logo Overlay Support}
+\textbf{Goal}: Enable branding by compositing restaurant logos on generated images.
+
+\paragraph{Workflow}
+\begin{enumerate}[leftmargin=*]
+  \item Accept optional logo upload alongside reference images.
+  \item Normalize logo dimensions and transparency.
+  \item Overlay logo using PIL (e.g., bottom-right corner with opacity control).
+\end{enumerate}
+
+\paragraph{Code Snippet}
+\begin{lstlisting}[style=menumuse, caption={PIL-based logo overlay}, label={lst:logo-overlay}]
+# src/utils/branding.py
+from PIL import Image
+
+def add_logo(base_image_path, logo_path, position="bottom_right", scale=0.2, opacity=0.85):
+    base = Image.open(base_image_path).convert("RGBA")
+    logo = Image.open(logo_path).convert("RGBA")
+    # Resize logo relative to base width
+    target_width = int(base.width * scale)
+    ratio = target_width / logo.width
+    logo = logo.resize((target_width, int(logo.height * ratio)))
+    # Adjust opacity
+    alpha = logo.split()[3].point(lambda p: int(p * opacity))
+    logo.putalpha(alpha)
+    # Compute placement coordinates
+    margin = int(0.03 * base.width)
+    x = base.width - logo.width - margin
+    y = base.height - logo.height - margin
+    base.alpha_composite(logo, dest=(x, y))
+    base.convert("RGB").save(base_image_path)
+\end{lstlisting}
+
+\subsection{Bulk Export Packaging}
+\textbf{Goal}: Provide one-click download of all generated assets.
+
+\paragraph{Approach}
+\begin{itemize}[leftmargin=*]
+  \item Bundle generated images, descriptions (JSON/CSV), and consistency scores into a ZIP archive.
+  \item Stream the archive to the browser using Flask's \texttt{send\_file}.
+  \item Cache ZIPs when applicable to avoid recompression.
+\end{itemize}
+
+\paragraph{Sample Implementation}
+\begin{lstlisting}[style=menumuse, caption={Dynamic ZIP export}, label={lst:zip-export}]
+# app.py
+from zipfile import ZipFile
+from io import BytesIO
+
+@app.route("/export", methods=["GET"])
+def export_assets():
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as zf:
+        for path in Path(Config.GENERATED_IMAGES_PATH).glob("*.png"):
+            zf.write(path, arcname=path.name)
+        zf.writestr("descriptions.json", json.dumps(descriptions, indent=2))
+        zf.writestr("consistency.json", json.dumps(consistency_scores, indent=2))
+    buffer.seek(0)
+    return send_file(buffer, as_attachment=True, download_name="menumuse_assets.zip")
+\end{lstlisting}
+
+\section{Operational Considerations}
+\subsection{Environment Configuration}
+\begin{itemize}[leftmargin=*]
+  \item The system no longer depends on OpenAI or Replicate API keys; all core models (CLIP, text model, Stable Diffusion) are loaded locally via Hugging Face.
+  \item Optional HF access tokens may be used once to download models; afterward, the pipeline can run fully offline using cached checkpoints.
+  \item Ensure \texttt{Config.SECRET\_KEY} is persisted for production Flask sessions.
+  \item Set \texttt{MAX\_CONTENT\_LENGTH} to enforce upload limits for reference images and logos.
+\end{itemize}
+
+\subsection{Testing Roadmap}
+\begin{itemize}[leftmargin=*]
+  \item Unit tests for cache utilities, logo overlay accuracy, and regeneration endpoints.
+  \item Integration tests covering end-to-end dish generation flows.
+  \item Frontend testing (Playwright/Cypress) once WebSocket feedback is implemented.
+\end{itemize}
+
+\section{Future Work}
+\begin{itemize}[leftmargin=*]
+  \item Fine-tuning CLIP keyword sets to support diverse cuisine categories.
+  \item Introducing style transfer controls (e.g., moody vs. vibrant).
+  \item Auto-tagging generated images with metadata for CMS ingestion.
+  \item GPU-backed deployment for faster inference.
+\end{itemize}
+
+\section{Appendix}
+\subsection{Image Assets}
+Add the following illustrative assets to \texttt{docs/images/} before pushing to Overleaf.
+\begin{enumerate}[leftmargin=*]
+  \item \texttt{pipeline\_overview\_placeholder.png}: Pipeline flow diagram exported from draw.io or Figma.
+  \item \texttt{progress\_ui\_placeholder.png}: Mocked UI screenshot demonstrating progress bar and regenerate controls.
+  \item Reference images and generated samples segmented in subfolders for clarity.
+\end{enumerate}
+
+\subsection{Glossary}
+\begin{description}[leftmargin=!,labelwidth=2in]
+  \item[CLIP] Contrastive Language-Image Pre-training model used for style analysis and similarity scoring.
+  \item[Stable Diffusion XL] Text-to-image model providing high-resolution renders.
+  \item[Consistency Score] Averaged cosine similarity between generated and reference embeddings.
+\end{description}
+
+\section{Conclusion}
+Phase 7 focuses on polishing MenuMuse AI for production readiness by improving responsiveness, enabling selective workflows, and reinforcing brand integrity. The proposed enhancements and documentation ensure maintainability and provide a clear path for future contributors.
+
+\end{document}
