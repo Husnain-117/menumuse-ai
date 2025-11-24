@@ -117,6 +117,26 @@ Frontend & HTML/CSS/JS templates with WebSocket-driven progress UI \\
 \bottomrule
 \end{longtable}
 
+% NOTE: Place dashboard UI screenshots in docs/images/ as PNG files
+%   - dashboard_overview.png  (home screen / prompt input)
+%   - dashboard_results.png   (generated image + prompt view)
+\subsection{User Interface (Dashboard)}
+The MenuMuse AI dashboard is implemented as a single-page Flask template (\texttt{templates/index.html}). It allows users to enter natural language prompts, trigger local Stable Diffusion~1.5~+~LoRA generation, preview results, and download final images.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/dashboard_overview.png}
+  \caption{Dashboard home screen showing the prompt input area, quick example prompts, and the generate button.}
+  \label{fig:dashboard-overview}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/dashboard_results.png}
+  \caption{Dashboard results view displaying a generated Italian bistro dish image and the corresponding prompt, with a download option.}
+  \label{fig:dashboard-results}
+\end{figure}
+
 \section{Core Modules}
 Each core module is encapsulated inside \texttt{src/}, enabling unit testing and modular enhancements.
 
@@ -227,14 +247,7 @@ def handle_generation(payload):
 \end{lstlisting}
 
 \paragraph{Frontend Integration}
-Use a lightweight JavaScript progress component with stateful updates per WebSocket event (Figure~\ref{fig:ui-progress}).
-\begin{figure}[H]
-  \centering
-  % Replace placeholder with actual screenshot
-  \includegraphics[width=0.75\textwidth]{images/progress_ui_placeholder.png}
-  \caption{Mocked progress UI with stage-specific indicators.}
-  \label{fig:ui-progress}
-\end{figure}
+Use a lightweight JavaScript progress component with stateful updates per WebSocket event. The UI displays a progress bar with stage-specific indicators (Style Analysis, Description Generation, Image Generation, Consistency Check) and shows real-time status updates via WebSocket events.
 
 \subsection{Selective Regeneration of Dishes}
 \textbf{Goal}: Allow users to regenerate specific dishes without re-running the entire batch.
@@ -365,6 +378,8 @@ The \texttt{scripts/prepare\_food101\_mini.py} script:
   \item Organizes by category subdirectories for easy LoRA training
 \end{enumerate}
 
+% NOTE: Run 'python docs/create_report_figures.py' to generate this image
+% If the image doesn't exist, comment out or remove this figure block
 \begin{figure}[H]
   \centering
   \includegraphics[width=0.9\textwidth]{images/food101_samples.png}
@@ -443,6 +458,15 @@ The \texttt{scripts/train\_lora\_sd15.py} script:
   \includegraphics[width=0.8\textwidth]{images/training_loss.png}
   \caption{Training loss curve over 800 steps. Loss decreases from $\sim$0.4 to $\sim$0.1, indicating successful style learning. Fluctuations are expected due to batch size of 1 and diverse image styles.}
   \label{fig:training-loss}
+\end{figure}
+
+% NOTE: Place a terminal screenshot in docs/images/terminal_training.png
+% showing the LoRA training command and progress logs.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{images/terminal_training.png}
+  \caption{Terminal view during LoRA training using the \texttt{train\_lora\_sd15.py} script on an RTX~4050 GPU. The log shows step-wise loss values and successful saving of the LoRA weights.}
+  \label{fig:terminal-training}
 \end{figure}
 
 \subsection{LoRA Integration}
@@ -525,13 +549,26 @@ GPU memory usage (training) & $\sim$5.8 GB \\
 \end{itemize}
 
 \section{Appendix}
-\subsection{Image Assets}
-Add the following illustrative assets to \texttt{docs/images/} before pushing to Overleaf.
-\begin{enumerate}[leftmargin=*]
-  \item \texttt{pipeline\_overview\_placeholder.png}: Pipeline flow diagram exported from draw.io or Figma.
-  \item \texttt{progress\_ui\_placeholder.png}: Mocked UI screenshot demonstrating progress bar and regenerate controls.
-  \item Reference images and generated samples segmented in subfolders for clarity.
-\end{enumerate}
+\subsection{Generating Report Figures}
+To generate the figures used in this report, run the provided Python script from the project root:
+\begin{lstlisting}[style=menumuse]
+python docs/create_report_figures.py
+\end{lstlisting}
+
+This script automatically creates:
+\begin{itemize}[leftmargin=*]
+  \item \texttt{results\_comparison.png}: Side-by-side reference vs generated images
+  \item \texttt{food101\_samples.png}: Grid of Food-101 training samples (8 images)
+  \item \texttt{training\_loss.png}: Loss curve plot over 800 steps (requires matplotlib)
+  \item \texttt{pipeline\_overview\_placeholder.png}: Simple text-based pipeline diagram
+\end{itemize}
+
+\textbf{Note:} If any figure fails to generate or is missing, you can either:
+\begin{itemize}[leftmargin=*]
+  \item Comment out the corresponding \texttt{\textbackslash includegraphics} line in the .tex file
+  \item Replace with your own manually created figure
+  \item Leave the placeholder and add a note in the caption
+\end{itemize}
 
 \subsection{Glossary}
 \begin{description}[leftmargin=!,labelwidth=2.5in]
